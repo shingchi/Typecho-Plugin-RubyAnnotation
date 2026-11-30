@@ -4,7 +4,7 @@ namespace TypechoPlugin\RubyAnnotation;
 
 use Typecho\Plugin\PluginInterface;
 use Typecho\Widget\Helper\Form;
-use Utils\Markdown;
+use Utils\HyperDown;
 
 if (!defined('__TYPECHO_ROOT_DIR__')) {
     exit;
@@ -20,128 +20,189 @@ if (!defined('__TYPECHO_ROOT_DIR__')) {
  */
 class Plugin implements PluginInterface
 {
-    /**
-     * 激活插件方法,如果激活失败,直接抛出异常
-     */
     public static function activate(): void
     {
-        \Typecho\Plugin::factory('\Widget\Base\Contents')->markdown = [__CLASS__, 'parse'];
+        \Typecho\Plugin::factory('\Widget\Base\Contents')->markdown = [
+            __CLASS__,
+            'parse'
+        ];
     }
 
-    /**
-     * 禁用插件方法,如果禁用失败,直接抛出异常
-     */
     public static function deactivate(): void
     {
     }
 
-    /**
-     * 获取插件配置面板
-     *
-     * @param Form $form 配置面板
-     */
     public static function config(Form $form): void
     {
     }
 
-    /**
-     * 个人用户的配置面板
-     *
-     * @param Form $form
-     */
     public static function personalConfig(Form $form): void
     {
     }
 
     /**
-     * markdown 钩子回调：先做 Ruby 预处理，再调用默认 Markdown 解析器
+     * 解析 Markdown 内容并支持 Ruby 注音语法。
      *
-     * @access public
-     * @param string $text 原始 Markdown 文本
-     * @return string      解析后的 HTML
+     * 在 Markdown 解析过程中处理 Ruby 注音，
+     * 同时保留 Typecho 原有的 Markdown 解析行为。
+     *
+     * @param string $text Markdown 原文
+     * @return string 解析后的 HTML
      */
     public static function parse(string $text): string
     {
-        $text = self::preProcessRuby($text);
-        return Markdown::convert($text);
+        $parser = new HyperDown();
+
+        // 保留 Typecho 原有的代码语言 class 处理
+        $parser->hook('afterParseCode', static function ($html) {
+            return preg_replace(
+                '/<code class="([_a-z0-9-]+)">/i',
+                '<code class="lang-\\1">',
+                $html
+            );
+        });
+
+        // 在行内 Markdown 解析之前处理 Ruby
+        $parser->hook(
+            'beforeParseInline',
+            static function (string $text): string {
+                return self::preProcessRuby($text);
+            }
+        );
+
+        $parser->enableHtml(true);
+
+        return str_replace(
+            '<p><!--more--></p>',
+            '<!--more-->',
+            $parser->makeHtml($text)
+        );
     }
 
     /**
-     * 预处理 Ruby 注音、拼音
+     * 预处理 Ruby
      *
-     * 在 Markdown 解析之前，将自定义的 Ruby 注音语法预处理为标准 HTML <ruby> 标签，
-     * 随后再交由 Typecho 默认的 Markdown 解析器完成剩余内容的解析。
-     *
-     * 支持语法：
-     *   [奇异(qí yì)]                   → <ruby>奇异<rt>qí yì</rt></ruby>
-     *   [奇(qí)异(yì)]                  → <ruby>奇<rt>qí</rt>异<rt>yì</rt></ruby>
-     *   [汉字(hàn zì)][link]            → <a href="…"><ruby>汉字<rt>hàn zì</rt></ruby></a>
-     *   [奇(qí)异(yì)](/url "title")    → <a href="/url" title="title"><ruby>…</ruby></a>
-     *
-     * @access private
-     * @param string $text 原始 Markdown 文本
-     * @return string      处理后的 Markdown 文本
+     * 跳过行内代码和反斜杠转义内容。
      */
     private static function preProcessRuby(string $text): string
     {
-        // 1. 匹配内联链接和参考链接格式: [ruby内容](url "title") 或 [ruby内容][ref]
-        $text = preg_replace_callback(
-            '/\[([^\[\]]+)\]([\(|\[][^()]+[\)|\]])/u',
-            static function(array $m) {
-                if (!self::isRubyContent($m[1])) {
-                    return $m[0];
-                }
-                // 解析 Ruby 内容
-                $rubyHtml = self::buildRubyHtml($m[1]);
-                // 保留 []()或[][] 格式, 让默认 Markdown 解析器处理链接
-                return '[' . $rubyHtml . ']' . $m[2];
-            },
-            $text
-        );
+        $result = '';
+        $length = strlen($text);
+        $plain = '';
+        $i = 0;
 
-        // 2. 匹配独立 Ruby 格式: [ruby内容]
-        $text = preg_replace_callback(
-            '/\[([^\[\]]+)\]/u',
-            static function (array $m) {
-                if (!self::isRubyContent($m[1])) {
-                    return $m[0];
-                }
-                return self::buildRubyHtml($m[1]);
-            },
-            $text
-        );
+        while ($i < $length) {
+            // 反斜杠转义：保留当前字符及其后一个字符
+            if ($text[$i] === '\\') {
+                $plain .= $text[$i];
 
-        return $text;
+                if ($i + 1 < $length) {
+                    $plain .= $text[$i + 1];
+                    $i += 2;
+                } else {
+                    $i++;
+                }
+
+                continue;
+            }
+
+            // 行内代码：跳过成对反引号之间的内容
+            if ($text[$i] === '`') {
+                $tickLength = strspn($text, '`', $i);
+                $ticks = str_repeat('`', $tickLength);
+
+                $end = strpos($text, $ticks, $i + $tickLength);
+
+                if ($end !== false) {
+                    $result .= self::processRubyBrackets($plain);
+                    $plain = '';
+
+                    $result .= substr(
+                        $text,
+                        $i,
+                        $end + $tickLength - $i
+                    );
+
+                    $i = $end + $tickLength;
+                    continue;
+                }
+            }
+
+            $plain .= $text[$i];
+            $i++;
+        }
+
+        $result .= self::processRubyBrackets($plain);
+
+        return $result;
     }
 
     /**
-     * 判断方括号内的内容是否为 Ruby 注音语法
+     * 递归处理方括号中的 Ruby
      *
-     * 判断依据：内容中存在 "文字(注音)" 形式，即至少一个非括号字符后跟 (…)
-     * 这可以与普通链接文本区分（普通链接文本不会包含嵌套圆括号）
+     * 如果 Ruby 方括号后面紧跟行内链接或引用式链接，
+     * 则保留外层方括号，让 HyperDown 继续解析链接。
+     */
+    private static function processRubyBrackets(string $text): string
+    {
+        $result = preg_replace_callback(
+            '~\[((?:[^\[\]]++|(?R))*)\]~u',
+            static function (array $m) use ($text): string {
+                $content = self::processRubyBrackets($m[1][0]);
+
+                if (!self::isRubyContent($content)) {
+                    return '[' . $content . ']';
+                }
+
+                $rubyHtml = self::buildRubyHtml($content);
+
+                $offset = $m[0][1] + strlen($m[0][0]);
+                $tail = substr($text, $offset);
+
+                // 行内链接：[Ruby](URL)
+                // 引用式链接：[Ruby][reference]
+                $isInlineLink = preg_match('/^\s*\(/u', $tail) === 1;
+
+                $isReferenceLink = preg_match(
+                    '/^\s*\[([^\[\]]*)\]/u',
+                    $tail,
+                    $reference
+                ) === 1 && !self::isRubyContent($reference[1]);
+
+                $isLink = $isInlineLink || $isReferenceLink;
+
+                return $isLink
+                    ? '[' . $rubyHtml . ']'
+                    : $rubyHtml;
+            },
+            $text,
+            -1,
+            $count,
+            PREG_OFFSET_CAPTURE
+        );
+
+        return $result ?? $text;
+    }
+
+    /**
+     * 判断内容是否包含 Ruby 注音语法
      */
     private static function isRubyContent(string $content): bool
     {
-        return (bool) preg_match('/[^\s(][^(]*\([^()]+\)/u', $content);
+        return (bool) preg_match(
+            '/[^\s(][^(]*\([^()]+\)/u',
+            $content
+        );
     }
 
     /**
-     * 将 Ruby 内容字符串构建为完整的 HTML <ruby> 元素
-     *
-     * 算法：
-     *   逐一匹配 "文本(注音)" 分组，将每组转化为 "文本<rt>注音</rt>"
-     *   最后将所有分组包裹在一对 <ruby>…</ruby> 标签中
-     *
-     * 输入/输出示例：
-     *   "奇异(qí yì)"   → <ruby>奇异<rt>qí yì</rt></ruby>
-     *   "奇(qí)异(yì)"  → <ruby>奇<rt>qí</rt>异<rt>yì</rt></ruby>
+     * 构建 Ruby HTML
      */
     private static function buildRubyHtml(string $content): string
     {
-        $inner      = '';
+        $inner = '';
         $byteOffset = 0;
 
-        // 匹配所有 "文字(注音)" 分组，记录字节偏移量以处理尾部剩余内容
         preg_match_all(
             '/([^()]+)\(([^()]+)\)/u',
             $content,
@@ -150,16 +211,19 @@ class Plugin implements PluginInterface
         );
 
         foreach ($matches as $m) {
-            $rb   = $m[1][0]; // 被注音的文字
-            $rt   = $m[2][0]; // 注音（拼音/读音）
+            $rb = $m[1][0];
+            $rt = $m[2][0];
 
-            $inner     .= htmlspecialchars($rb, ENT_QUOTES, 'UTF-8')
-                . '<rt>' . htmlspecialchars($rt, ENT_QUOTES, 'UTF-8') . '</rt>';
+            $inner .= htmlspecialchars($rb, ENT_QUOTES, 'UTF-8')
+                . '<rt>'
+                . htmlspecialchars($rt, ENT_QUOTES, 'UTF-8')
+                . '</rt>';
+
             $byteOffset = $m[0][1] + strlen($m[0][0]);
         }
 
-        // 追加未被匹配的尾部内容（如有）
         $tail = substr($content, $byteOffset);
+
         if ($tail !== false && $tail !== '') {
             $inner .= htmlspecialchars($tail, ENT_QUOTES, 'UTF-8');
         }
