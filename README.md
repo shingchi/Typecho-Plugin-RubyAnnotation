@@ -1,4 +1,4 @@
-## Ruby 注音语法插件
+## Ruby 注音语法
 
 启用插件后，可以在 Markdown 内容中使用方括号和圆括号编写 Ruby 注音。
 
@@ -6,57 +6,113 @@
 
 **1. 整体注音**
 
-为一组汉字添加注音：
+Markdown：
 
 ```markdown
 [奇异(qí yì)]
 ```
 
+解析结果：
+
+```html
+<ruby>奇异<rt>qí yì</rt></ruby>
+```
+
+显示效果：奇异（上方显示 qí yì 注音）
+
 **2. 逐字注音**
 
-为每个汉字分别添加注音：
+Markdown：
 
 ```markdown
 [奇(qí)异(yì)]
 ```
 
+解析结果：
+
+```html
+<ruby>奇<rt>qí</rt>异<rt>yì</rt></ruby>
+```
+
+显示效果：奇（qí）异（yì）
+
 **3. 连续注音**
 
-支持在同一组方括号内为多个字词添加注音：
+Markdown：
 
 ```markdown
 [奇(qí)异(yì)妙(miào)]
 ```
 
+解析结果：
+
+```html
+<ruby>奇<rt>qí</rt>异<rt>yì</rt>妙<rt>miào</rt></ruby>
+```
+
 **4. 注音与普通文本混排**
+
+Markdown：
 
 ```markdown
 [奇(qí)和异(yì)]
 ```
 
+解析结果：
+
+```html
+<ruby>奇<rt>qí</rt>和异<rt>yì</rt></ruby>
+```
+
 **5. 多组注音连续使用**
+
+Markdown：
 
 ```markdown
 [奇(qí)][异(yì)][妙(miào)]
+```
+
+解析结果：
+
+```html
+<ruby>奇<rt>qí</rt></ruby><ruby>异<rt>yì</rt></ruby><ruby>妙<rt>miào</rt></ruby>
 ```
 
 ### Markdown 链接
 
 Ruby 注音语法支持与 Markdown 链接结合使用。
 
-**行内链接：**
+**1. 行内链接**
+
+Markdown：
 
 ```markdown
 [奇(qí)异(yì)](https://example.com)
 ```
 
-**整体注音链接：**
+解析结果：
+
+```html
+<a href="https://example.com"><ruby>奇<rt>qí</rt>异<rt>yì</rt></ruby></a>
+```
+
+**2. 整体注音链接**
+
+Markdown：
 
 ```markdown
 [奇异(qí yì)](https://example.com)
 ```
 
-**引用式链接：**
+解析结果：
+
+```html
+<a href="https://example.com"><ruby>奇异<rt>qí yì</rt></ruby></a>
+```
+
+**3. 引用式链接**
+
+Markdown：
 
 ```markdown
 [汉字(hàn zì)][link1]
@@ -64,10 +120,24 @@ Ruby 注音语法支持与 Markdown 链接结合使用。
 [link1]: https://example.com
 ```
 
-**嵌套方括号：**
+解析结果：
+
+```html
+<a href="https://example.com"><ruby>汉字<rt>hàn zì</rt></ruby></a>
+```
+
+**4. 嵌套方括号**
+
+Markdown：
 
 ```markdown
-[内圣外[奇(qí)异(yì)]](https://example.com)
+[果真[奇(qí)异(yì)]](https://example.com)
+```
+
+解析结果：
+
+```html
+<a href="https://example.com">果真<ruby>奇<rt>qí</rt>异<rt>yì</rt></ruby></a>
 ```
 
 ### 注意事项
