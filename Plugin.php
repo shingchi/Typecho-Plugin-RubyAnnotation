@@ -146,7 +146,7 @@ class Plugin implements PluginInterface
     private static function processRubyBrackets(string $text): string
     {
         $result = preg_replace_callback(
-            '~\[((?:[^\[\]]++|(?R))*)\]~u',
+            '~(?<!\\\\)\[((?:[^\[\]]++|(?R))*)\]~u',
             static function (array $m) use ($text): string {
                 $content = self::processRubyBrackets($m[1][0]);
 
