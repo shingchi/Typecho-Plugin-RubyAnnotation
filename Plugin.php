@@ -5,6 +5,7 @@ namespace TypechoPlugin\RubyAnnotation;
 use Typecho\Plugin\PluginInterface;
 use Typecho\Widget\Helper\Form;
 use Utils\HyperDown;
+use Widget\Base\Contents;
 
 if (!defined('__TYPECHO_ROOT_DIR__')) {
     exit;
@@ -22,10 +23,7 @@ class Plugin implements PluginInterface
 {
     public static function activate(): void
     {
-        \Typecho\Plugin::factory('\Widget\Base\Contents')->markdown = [
-            __CLASS__,
-            'parse'
-        ];
+        Contents::pluginHandle()->markdown = [__CLASS__, 'parse'];
     }
 
     public static function deactivate(): void
