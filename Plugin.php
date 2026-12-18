@@ -19,7 +19,8 @@ if (!defined('__TYPECHO_ROOT_DIR__')) {
  *
  * @package MarkdownEnhancer
  * @author shingchi
- * @version 1.0.0
+ * @version 3.0.0
+ * @link https://github.com/shingchi/typecho-plugin-markdownenhancer
  */
 class Plugin implements PluginInterface
 {
